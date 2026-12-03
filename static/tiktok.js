@@ -57,6 +57,21 @@ try{var vid=document.getElementById('vid');
  document.addEventListener('click',function(e){var b=e.target.closest&&e.target.closest('#pubgo');if(!b||b.disabled||!VF)return;
   try{if(navigator.canShare&&navigator.canShare({files:[VF]})){var c=document.getElementById('cap');navigator.share({files:[VF],text:c?c.value:''}).catch(function(){})}}catch(err){}},true);
 }catch(e){}
+try{var st2=document.createElement('style');st2.textContent='#pres .res{cursor:pointer}#pres .res:active{opacity:.7}';document.head.appendChild(st2);
+ document.addEventListener('click',function(e){var r=e.target.closest&&e.target.closest('#pres .res');if(!r)return;
+  var P=['facebook_post','facebook','instagram','tiktok','youtube','threads'],p=null;for(var i=0;i<P.length;i++){if(r.classList.contains(P[i])){p=P[i];break}}if(!p)return;
+  var base=p==='facebook_post'?'facebook':p,a=ga();
+  if(r.classList.contains('ok')){
+   if(base==='tiktok'){location.href='https://www.tiktok.com/'}
+   else if(base==='facebook'){var id=(a.facebook||{}).page_id;location.href='https://www.facebook.com/'+(id||'')}
+   else if(base==='instagram'){location.href='https://www.instagram.com/'}
+   return}
+  goTab('acc');
+  var n=0,iv=setInterval(function(){var c=document.querySelector('#accs .acc.'+base);if(c||++n>30){clearInterval(iv);if(!c)return;
+   var d=c.querySelector('details');if(d)d.open=true;c.scrollIntoView({behavior:'smooth',block:'start'});
+   c.style.outline='3px solid #f59e0b';setTimeout(function(){c.style.outline=''},2500);
+   if(base==='tiktok'){var b=c.querySelector('.ttlogin');if(b)b.focus()}}},150)});
+}catch(e){}
 try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
 window.fetch=async function(u,o){
  try{if(u==='/api/publish'&&o&&o.body){
