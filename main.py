@@ -1,4 +1,4 @@
-import json, requests
+import os, time, json, requests
 from flask import Blueprint, request, Response, jsonify
 from app import app
 
@@ -52,6 +52,59 @@ def tiktok_refresh():
 
 
 app.register_blueprint(tt)
+
+# ---- Instagram: support Instagram-Login tokens (IGAA...) on graph.instagram.com
+import app as core
+
+
+def _ig_host(tok):
+    return "https://graph.instagram.com/v21.0" if str(tok).startswith("IG") else "https://graph.facebook.com/v21.0"
+
+
+def _base(cfg):
+    return (cfg.get("public_base_url") or os.environ.get("RENDER_EXTERNAL_URL") or "").rstrip("/")
+
+
+def pub_instagram(path, caption, cfg, job_id):
+    base = _base(cfg)
+    if not base:
+        raise RuntimeError("Instagram needs the public app URL (public_base_url)")
+    uid, tok = cfg["ig_user_id"], cfg["access_token"]
+    g = _ig_host(tok)
+    r = requests.post(f"{g}/{uid}/media", data={"media_type": "REELS", "video_url": f"{base}/api/file/{job_id}?inline=1",
+                      "caption": caption, "access_token": tok}, timeout=60)
+    if not r.ok:
+        raise RuntimeError(((r.json() or {}).get("error") or {}).get("message", r.text[:200]))
+    cid = r.json()["id"]
+    for _ in range(60):
+        s = requests.get(f"{g}/{cid}", params={"fields": "status_code", "access_token": tok}, timeout=30).json()
+        if s.get("status_code") == "FINISHED":
+            break
+        if s.get("status_code") == "ERROR":
+            raise RuntimeError("Instagram rejected the video")
+        time.sleep(5)
+    r = requests.post(f"{g}/{uid}/media_publish", data={"creation_id": cid, "access_token": tok}, timeout=60)
+    if not r.ok:
+        raise RuntimeError(((r.json() or {}).get("error") or {}).get("message", r.text[:200]))
+    return "ok"
+
+
+try:
+    core.PUBLISHERS["instagram"] = pub_instagram
+    _orig_test = core.test_platform
+
+    def _test(p, cfg):
+        if p == "instagram":
+            tok = cfg["access_token"]
+            r = requests.get(f"{_ig_host(tok)}/{cfg['ig_user_id']}", params={"fields": "username", "access_token": tok}, timeout=20)
+            d = r.json()
+            if r.ok and d.get("username"):
+                return True, "@" + d["username"]
+            return False, (d.get("error") or {}).get("message", r.text[:150])
+        return _orig_test(p, cfg)
+    core.test_platform = _test
+except Exception:
+    pass
 
 
 @app.after_request
