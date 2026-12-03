@@ -3,7 +3,7 @@ var L={ar:'ربط حساب TikTok (تسجيل الدخول)',es:'Conectar TikTok
 function ga(){try{return JSON.parse(localStorage.getItem('acc')||'{}')}catch(e){return{}}}
 function addBtn(){var c=document.querySelector('#accs .acc.tiktok');if(!c)return;
  var a=c.querySelector('.ttlogin');var txt=L[document.documentElement.lang]||L.en;
- if(a){a.textContent=txt;return}
+ if(a){if(a.textContent!==txt)a.textContent=txt;return}
  a=document.createElement('a');a.className='btn full ttlogin';a.href='/tiktok/login';a.style.marginTop='12px';a.textContent=txt;
  var h=c.querySelector('.hd');if(h)h.after(a)}
 new MutationObserver(addBtn).observe(document.body,{childList:true,subtree:true});
