@@ -5,4 +5,4 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt gunicorn
 COPY . .
 ENV PORT=10000 PUBLIC_DOWNLOAD=1
-CMD gunicorn -b 0.0.0.0:${PORT} -w 1 --threads 8 --timeout 600 app:app
+CMD gunicorn -b 0.0.0.0:${PORT} -w 1 --threads 8 --timeout 600 main:app
