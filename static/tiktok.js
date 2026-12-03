@@ -37,14 +37,16 @@ function addBk(){var t=document.querySelector('#t-acc .card');if(!t)return;
  w.appendChild(c);w.appendChild(r);t.after(w)}
 new MutationObserver(function(){addBtn();addBk()}).observe(document.body,{childList:true,subtree:true});
 var of=window.fetch;
+async function ttRefresh(){try{var a=ga(),t=a.tiktok||{};
+ if(!(t.refresh_token&&t.client_key&&t.client_secret&&t.expires_at&&t.expires_at-Date.now()<3600000))return;
+ var r=await of('/api/tiktok/refresh',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({client_key:t.client_key,client_secret:t.client_secret,refresh_token:t.refresh_token})});
+ var j=await r.json();
+ if(j.access_token){t.access_token=j.access_token;t.refresh_token=j.refresh_token||t.refresh_token;t.expires_at=Date.now()+(j.expires_in||86400)*1000;a.tiktok=t;localStorage.setItem('acc',JSON.stringify(a))}}catch(e){}}
+ttRefresh();
+try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
 window.fetch=async function(u,o){
  try{if(u==='/api/publish'&&o&&o.body){
-  var a=ga(),t=a.tiktok||{};
-  if(t.refresh_token&&t.client_key&&t.client_secret&&t.expires_at&&t.expires_at-Date.now()<3600000){
-   var r=await of('/api/tiktok/refresh',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({client_key:t.client_key,client_secret:t.client_secret,refresh_token:t.refresh_token})});
-   var j=await r.json();
-   if(j.access_token){t.access_token=j.access_token;t.refresh_token=j.refresh_token||t.refresh_token;t.expires_at=Date.now()+(j.expires_in||86400)*1000;a.tiktok=t;localStorage.setItem('acc',JSON.stringify(a))}
-  }
+  await ttRefresh();
   var b=JSON.parse(o.body);b.accounts=ga();o=Object.assign({},o,{body:JSON.stringify(b)});
  }}catch(e){}
  return of.call(this,u,o)};
