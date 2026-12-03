@@ -36,6 +36,13 @@ function addBk(){var t=document.querySelector('#t-acc .card');if(!t)return;
   try{var o=JSON.parse(decodeURIComponent(escape(atob(v.trim()))));localStorage.setItem('acc',JSON.stringify(o));alert(tx(4));location.reload()}catch(e){alert(tx(5))}};
  w.appendChild(c);w.appendChild(r);t.after(w)}
 new MutationObserver(function(){addBtn();addBk()}).observe(document.body,{childList:true,subtree:true});
+try{var W={ar:['لوّح فـ حالة WhatsApp (Status)','اضغط ← اختار WhatsApp ← "حالتي / Mi estado" فـ الفوق ← صيفط. WhatsApp ما كيسمحش بالنشر الأوتوماتيكي فـ الحالة.'],
+es:['Subir a estado de WhatsApp','Pulsa → elige WhatsApp → "Mi estado" arriba → enviar. WhatsApp no permite publicar estados automáticamente.'],
+fr:['Publier en statut WhatsApp','Appuyez → choisissez WhatsApp → "Mon statut" en haut → envoyer. WhatsApp ne permet pas de publier un statut automatiquement.'],
+en:['Post to WhatsApp Status','Tap → pick WhatsApp → "My status" at the top → send. WhatsApp does not allow automatic Status posting.']};
+for(var k in W){if(T[k]){T[k].wa_share=W[k][0];T[k].wa_note=W[k][1]}}
+var sty=document.createElement('style');sty.textContent='.pl.whatsapp_business{display:none!important}';document.head.appendChild(sty);
+applyLang()}catch(e){}
 var of=window.fetch;
 async function ttRefresh(){try{var a=ga(),t=a.tiktok||{};
  if(!(t.refresh_token&&t.client_key&&t.client_secret&&t.expires_at&&t.expires_at-Date.now()<3600000))return;
