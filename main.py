@@ -1,77 +1,54 @@
-import os, json, secrets, requests
-from flask import Blueprint, request, redirect, Response, jsonify
+import json, requests
+from flask import Blueprint, request, Response, jsonify
 from app import app
 
 tt = Blueprint("tt", __name__)
 TOKEN_URL = "https://open.tiktokapis.com/v2/oauth/token/"
-AUTH_URL = "https://www.tiktok.com/v2/auth/authorize/"
 
-
-def _creds():
-    return os.environ.get("TIKTOK_CLIENT_KEY", "").strip(), os.environ.get("TIKTOK_CLIENT_SECRET", "").strip()
-
-
-def _redirect_uri():
-    return request.host_url.rstrip("/").replace("http://", "https://") + "/tiktok/callback"
-
-
-def _page(msg, js=""):
-    return Response("<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'>"
-                    "<body style='font-family:sans-serif;padding:24px;text-align:center'>%s<script>%s</script></body>" % (msg, js),
-                    mimetype="text/html")
-
-
-@tt.route("/tiktok/login")
-def tiktok_login():
-    key, sec = _creds()
-    if not key or not sec:
-        return _page("TIKTOK_CLIENT_KEY / TIKTOK_CLIENT_SECRET not set on the server.")
-    state = secrets.token_urlsafe(16)
-    url = AUTH_URL + "?" + requests.compat.urlencode({
-        "client_key": key, "scope": "user.info.basic,video.upload", "response_type": "code",
-        "redirect_uri": _redirect_uri(), "state": state})
-    r = redirect(url)
-    r.set_cookie("tts", state, max_age=600, secure=True, httponly=True, samesite="Lax")
-    return r
+CALLBACK = """<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'>
+<body style='font-family:sans-serif;padding:24px;text-align:center'><p id=m>TikTok...</p>
+<script>(async()=>{const m=document.getElementById('m'),p=new URLSearchParams(location.search);
+try{const code=p.get('code');
+if(!code){m.textContent='TikTok: '+(p.get('error_description')||p.get('error')||'no code');return}
+if(p.get('state')!==localStorage.getItem('tts')){m.textContent='State mismatch, try again';return}
+const a=JSON.parse(localStorage.getItem('acc')||'{}'),t=a.tiktok||{};
+const r=await fetch('/api/tiktok/exchange',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({client_key:t.client_key,client_secret:t.client_secret,code:code,redirect_uri:location.origin+'/tiktok/callback'})});
+const j=await r.json();
+if(!j.access_token){m.textContent='TikTok error: '+JSON.stringify(j).slice(0,300);return}
+t.access_token=j.access_token;t.refresh_token=j.refresh_token||'';t.expires_at=Date.now()+(j.expires_in||86400)*1000;a.tiktok=t;
+localStorage.setItem('acc',JSON.stringify(a));location.replace('/')}catch(e){m.textContent='Error: '+e}})()</script></body>"""
 
 
 @tt.route("/tiktok/callback")
 def tiktok_callback():
-    key, sec = _creds()
-    code = request.args.get("code")
-    if not code:
-        return _page("TikTok: %s" % (request.args.get("error_description") or request.args.get("error") or "no code"))
-    if request.args.get("state") != request.cookies.get("tts"):
-        return _page("State mismatch, please try again: <a href='/tiktok/login'>retry</a>")
+    return Response(CALLBACK, mimetype="text/html")
+
+
+def _post(data):
     try:
-        r = requests.post(TOKEN_URL, data={"client_key": key, "client_secret": sec, "code": code,
-                          "grant_type": "authorization_code", "redirect_uri": _redirect_uri()},
-                          headers={"Content-Type": "application/x-www-form-urlencoded"}, timeout=30)
-        j = r.json()
+        j = requests.post(TOKEN_URL, data=data, timeout=30,
+                          headers={"Content-Type": "application/x-www-form-urlencoded"}).json()
     except Exception as e:
-        return _page("Error: %s" % e)
-    if not j.get("access_token"):
-        return _page("TikTok error: %s" % json.dumps(j)[:300].replace("<", "&lt;"))
-    data = {"access_token": j["access_token"], "refresh_token": j.get("refresh_token", ""),
-            "expires_in": j.get("expires_in", 86400)}
-    js = ("var d=%s;try{var a=JSON.parse(localStorage.getItem('acc')||'{}');var t=a.tiktok||{};"
-          "t.access_token=d.access_token;t.refresh_token=d.refresh_token;t.expires_at=Date.now()+d.expires_in*1000;"
-          "a.tiktok=t;localStorage.setItem('acc',JSON.stringify(a))}catch(e){}location.replace('/')") % json.dumps(data).replace("<", "\\u003c")
-    return _page("OK ✔ TikTok linked...", js)
+        return jsonify(error=str(e)), 502
+    return jsonify({k: j.get(k) for k in ("access_token", "refresh_token", "expires_in", "error", "error_description")})
+
+
+@tt.route("/api/tiktok/exchange", methods=["POST"])
+def tiktok_exchange():
+    b = request.get_json(silent=True) or {}
+    if not (b.get("client_key") and b.get("client_secret") and b.get("code")):
+        return jsonify(error="missing client_key/client_secret/code"), 400
+    return _post({"client_key": b["client_key"], "client_secret": b["client_secret"], "code": b["code"],
+                  "grant_type": "authorization_code", "redirect_uri": b.get("redirect_uri", "")})
 
 
 @tt.route("/api/tiktok/refresh", methods=["POST"])
 def tiktok_refresh():
-    key, sec = _creds()
-    rt = (request.get_json(silent=True) or {}).get("refresh_token", "")
-    if not (key and sec and rt):
+    b = request.get_json(silent=True) or {}
+    if not (b.get("client_key") and b.get("client_secret") and b.get("refresh_token")):
         return jsonify(error="missing"), 400
-    try:
-        j = requests.post(TOKEN_URL, data={"client_key": key, "client_secret": sec,
-                          "grant_type": "refresh_token", "refresh_token": rt}, timeout=30).json()
-    except Exception as e:
-        return jsonify(error=str(e)), 502
-    return jsonify({k: j.get(k) for k in ("access_token", "refresh_token", "expires_in", "error", "error_description")})
+    return _post({"client_key": b["client_key"], "client_secret": b["client_secret"],
+                  "grant_type": "refresh_token", "refresh_token": b["refresh_token"]})
 
 
 app.register_blueprint(tt)
@@ -85,6 +62,11 @@ def _inject(resp):
             b = resp.get_data()
             if b"tiktok.js" not in b:
                 resp.set_data(b.replace(b"</body>", b'<script src="/static/tiktok.js"></script></body>'))
+        elif request.path == "/api/platforms" and resp.status_code == 200:
+            j = json.loads(resp.get_data())
+            if "tiktok" in j:
+                j["tiktok"]["fields"] = ["client_key", "client_secret"]
+                resp.set_data(json.dumps(j))
     except Exception:
         pass
     return resp
