@@ -114,7 +114,11 @@ def _inject(resp):
             resp.direct_passthrough = False
             b = resp.get_data()
             if b"tiktok.js" not in b:
-                resp.set_data(b.replace(b"</body>", b'<script src="/static/tiktok.js"></script></body>'))
+                v = str(int(os.path.getmtime(os.path.join(app.static_folder, "tiktok.js"))))
+                resp.set_data(b.replace(b"</body>", ('<script src="/static/tiktok.js?v=' + v + '"></script></body>').encode()))
+                resp.headers["Cache-Control"] = "no-cache"
+        elif request.path.startswith("/static/") and request.path.endswith(".js"):
+            resp.headers["Cache-Control"] = "no-cache"
         elif request.path == "/api/platforms" and resp.status_code == 200:
             j = json.loads(resp.get_data())
             for k in ("whatsapp_business", "youtube", "threads"):
