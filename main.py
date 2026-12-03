@@ -117,6 +117,7 @@ def _inject(resp):
                 resp.set_data(b.replace(b"</body>", b'<script src="/static/tiktok.js"></script></body>'))
         elif request.path == "/api/platforms" and resp.status_code == 200:
             j = json.loads(resp.get_data())
+            j.pop("whatsapp_business", None)
             if "tiktok" in j:
                 j["tiktok"]["fields"] = ["client_key", "client_secret"]
                 resp.set_data(json.dumps(j))
