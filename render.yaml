@@ -1,0 +1,10 @@
+services:
+  - type: web
+    name: videohub
+    runtime: docker
+    plan: free
+    envVars:
+      - key: APP_PIN
+        sync: false      # دخل الرمز السري ديالك فـ لوحة Render
+      - key: PUBLIC_DOWNLOAD
+        value: "1"
