@@ -36,12 +36,12 @@ function addBk(){var t=document.querySelector('#t-acc .card');if(!t)return;
   try{var o=JSON.parse(decodeURIComponent(escape(atob(v.trim()))));localStorage.setItem('acc',JSON.stringify(o));alert(tx(4));location.reload()}catch(e){alert(tx(5))}};
  w.appendChild(c);w.appendChild(r);t.after(w)}
 new MutationObserver(function(){addBtn();addBk()}).observe(document.body,{childList:true,subtree:true});
-try{var W={ar:['لوّح فـ حالة WhatsApp (Status)','اضغط ← اختار WhatsApp ← "حالتي / Mi estado" فـ الفوق ← صيفط. WhatsApp ما كيسمحش بالنشر الأوتوماتيكي فـ الحالة.'],
-es:['Subir a estado de WhatsApp','Pulsa → elige WhatsApp → "Mi estado" arriba → enviar. WhatsApp no permite publicar estados automáticamente.'],
-fr:['Publier en statut WhatsApp','Appuyez → choisissez WhatsApp → "Mon statut" en haut → envoyer. WhatsApp ne permet pas de publier un statut automatiquement.'],
-en:['Post to WhatsApp Status','Tap → pick WhatsApp → "My status" at the top → send. WhatsApp does not allow automatic Status posting.']};
+try{var W={ar:['شارك: حالة WhatsApp، Instagram، YouTube، Threads…','اضغط ← اختار التطبيق: WhatsApp ("حالتي")، Instagram (Reels)، YouTube (Short)، Threads… ← نشر.'],
+es:['Compartir: estado de WhatsApp, Instagram, YouTube, Threads…','Pulsa → elige la app: WhatsApp ("Mi estado"), Instagram (Reels), YouTube (Short), Threads… → publicar.'],
+fr:['Partager : statut WhatsApp, Instagram, YouTube, Threads…','Appuyez → choisissez l\'app : WhatsApp ("Mon statut"), Instagram (Reels), YouTube (Short), Threads… → publier.'],
+en:['Share: WhatsApp Status, Instagram, YouTube, Threads…','Tap → pick the app: WhatsApp ("My status"), Instagram (Reels), YouTube (Short), Threads… → post.']};
 for(var k in W){if(T[k]){T[k].wa_share=W[k][0];T[k].wa_note=W[k][1]}}
-var sty=document.createElement('style');sty.textContent='.pl.whatsapp_business{display:none!important}';document.head.appendChild(sty);
+var sty=document.createElement('style');sty.textContent='.pl.whatsapp_business,.pl.youtube,.pl.threads{display:none!important}';document.head.appendChild(sty);
 applyLang()}catch(e){}
 var of=window.fetch;
 async function ttRefresh(){try{var a=ga(),t=a.tiktok||{};
