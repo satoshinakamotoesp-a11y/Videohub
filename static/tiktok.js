@@ -50,6 +50,13 @@ async function ttRefresh(){try{var a=ga(),t=a.tiktok||{};
  var j=await r.json();
  if(j.access_token){t.access_token=j.access_token;t.refresh_token=j.refresh_token||t.refresh_token;t.expires_at=Date.now()+(j.expires_in||86400)*1000;a.tiktok=t;localStorage.setItem('acc',JSON.stringify(a))}}catch(e){}}
 ttRefresh();
+var VF=null,VS='';
+try{var vid=document.getElementById('vid');
+ new MutationObserver(function(){var src=vid.getAttribute('src')||'';if(!src||src===VS)return;VS=src;VF=null;
+  of(src).then(function(r){return r.blob()}).then(function(b){VF=new File([b],'video.mp4',{type:'video/mp4'})}).catch(function(){})}).observe(vid,{attributes:true,attributeFilter:['src']});
+ document.addEventListener('click',function(e){var b=e.target.closest&&e.target.closest('#pubgo');if(!b||b.disabled||!VF)return;
+  try{if(navigator.canShare&&navigator.canShare({files:[VF]})){var c=document.getElementById('cap');navigator.share({files:[VF],text:c?c.value:''}).catch(function(){})}}catch(err){}},true);
+}catch(e){}
 try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
 window.fetch=async function(u,o){
  try{if(u==='/api/publish'&&o&&o.body){
