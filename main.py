@@ -238,11 +238,19 @@ def pub_tiktok_direct(path, caption, cfg, job_id):
     def init(privacy):
         return requests.post(_TT + "video/init/", headers=H, timeout=60, json={
             "post_info": {"title": (caption or "")[:2200], "privacy_level": privacy,
-                          "disable_comment": False, "disable_duet": False, "disable_stitch": False},
+                          "disable_comment": bool(uo.get("disable_comment", False)),
+                          "disable_duet": bool(uo.get("disable_duet", False)),
+                          "disable_stitch": bool(uo.get("disable_stitch", False)),
+                          "brand_content_toggle": bool(uo.get("brand_content_toggle", False)),
+                          "brand_organic_toggle": bool(uo.get("brand_organic_toggle", False))},
             "source_info": {"source": "FILE_UPLOAD", "video_size": size,
                             "chunk_size": chunk, "total_chunk_count": total}})
 
-    privacy = "PUBLIC_TO_EVERYONE" if "PUBLIC_TO_EVERYONE" in opts else opts[0]
+    uo = cfg.get("_opts") or {}
+    if uo.get("privacy_level") in opts:
+        privacy = uo["privacy_level"]
+    else:
+        privacy = "PUBLIC_TO_EVERYONE" if "PUBLIC_TO_EVERYONE" in opts else opts[0]
     r = init(privacy)
     e = _tt_err(r)
     if (not r.ok or e.get("code") not in ("ok", "", None)) and privacy != "SELF_ONLY":
@@ -452,3 +460,21 @@ def fb_exchange():
     pg = next((p for p in pages if p.get("instagram_business_account")), pages[0])
     return jsonify(page_id=pg["id"], page_name=pg.get("name"), page_token=pg["access_token"],
                    ig_user_id=(pg.get("instagram_business_account") or {}).get("id"))
+
+
+# ---- TikTok creator info for the posting panel (TikTok content sharing guidelines)
+@app.post("/api/tiktok/creator")
+def tiktok_creator():
+    tok = ((request.get_json(silent=True) or {}).get("access_token") or "").strip()
+    if not tok:
+        return jsonify(error="not_linked"), 400
+    try:
+        r = requests.post(_TT + "creator_info/query/", headers={"Authorization": f"Bearer {tok}",
+                          "Content-Type": "application/json; charset=UTF-8"}, json={}, timeout=20)
+        j = r.json()
+    except Exception as e:  # noqa: BLE001
+        return jsonify(error=str(e)), 502
+    e = j.get("error") or {}
+    if e.get("code") not in ("ok", "", None):
+        return jsonify(error=e.get("message") or e.get("code"), code=e.get("code"))
+    return jsonify(j.get("data") or {})
