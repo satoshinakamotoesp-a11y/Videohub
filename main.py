@@ -373,3 +373,57 @@ def api_trends():
         return jsonify(error=str(e), trends=[]), 502
     _TRENDS[geo] = (time.time(), items[:20])
     return jsonify(geo=geo, trends=items[:20])
+
+
+# ---- Facebook Login: one button links Facebook page + Instagram, page tokens never expire
+FB_APP_ID = os.environ.get("FB_APP_ID", "1537860404830466").strip()
+FB_CONFIG_ID = os.environ.get("FB_CONFIG_ID", "1491296209580462").strip()
+FB_SCOPES = "pages_show_list,pages_read_engagement,pages_manage_posts,business_management,instagram_basic,instagram_content_publish"
+
+FB_CALLBACK = """<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'>
+<body style='font-family:sans-serif;padding:24px;text-align:center'><p id=m>Facebook...</p>
+<script>(async()=>{const m=document.getElementById('m'),p=new URLSearchParams(location.search);
+try{const code=p.get('code');
+if(!code){m.textContent='Facebook: '+(p.get('error_description')||p.get('error')||'no code');return}
+const r=await fetch('/api/fb/exchange',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({code:code,redirect_uri:location.origin+'/fb/callback'})});
+const j=await r.json();
+if(!j.page_token){m.textContent='Facebook error: '+(j.error||JSON.stringify(j)).slice(0,300);return}
+const a=JSON.parse(localStorage.getItem('acc')||'{}');
+a.facebook=Object.assign(a.facebook||{},{page_id:j.page_id,page_token:j.page_token});
+if(j.ig_user_id){a.instagram=Object.assign(a.instagram||{},{ig_user_id:j.ig_user_id,access_token:j.page_token,ig_ref:Date.now()})}
+localStorage.setItem('acc',JSON.stringify(a));location.replace('/?fb=ok')}catch(e){m.textContent='Error: '+e}})()</script></body>"""
+
+
+@app.get("/api/fb/config")
+def fb_config():
+    return jsonify(app_id=FB_APP_ID, config_id=FB_CONFIG_ID, scopes=FB_SCOPES, ready=bool(FB_APP_ID and os.environ.get("FB_APP_SECRET", "").strip()))
+
+
+@app.get("/fb/callback")
+def fb_callback():
+    return Response(FB_CALLBACK, mimetype="text/html")
+
+
+@app.post("/api/fb/exchange")
+def fb_exchange():
+    b = request.get_json(silent=True) or {}
+    sec = os.environ.get("FB_APP_SECRET", "").strip()
+    if not (sec and b.get("code")):
+        return jsonify(error="FB_APP_SECRET missing on server"), 400
+    try:
+        j = requests.get(f"{_FBG}/oauth/access_token", params={"client_id": FB_APP_ID, "client_secret": sec,
+                         "redirect_uri": b.get("redirect_uri", ""), "code": b["code"]}, timeout=20).json()
+        ut = j.get("access_token")
+        if not ut:
+            return jsonify(error=(j.get("error") or {}).get("message", str(j)))
+        ll = requests.get(f"{_FBG}/oauth/access_token", params={"grant_type": "fb_exchange_token", "client_id": FB_APP_ID,
+                          "client_secret": sec, "fb_exchange_token": ut}, timeout=20).json().get("access_token") or ut
+        pages = requests.get(f"{_FBG}/me/accounts", params={"fields": "id,name,access_token,instagram_business_account",
+                             "access_token": ll, "limit": 50}, timeout=20).json().get("data") or []
+    except Exception as e:  # noqa: BLE001
+        return jsonify(error=str(e)), 502
+    if not pages:
+        return jsonify(error="No Facebook page found")
+    pg = next((p for p in pages if p.get("instagram_business_account")), pages[0])
+    return jsonify(page_id=pg["id"], page_name=pg.get("name"), page_token=pg["access_token"],
+                   ig_user_id=(pg.get("instagram_business_account") or {}).get("id"))
