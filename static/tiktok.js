@@ -3,15 +3,18 @@ var L={ar:'ربط حساب TikTok (تسجيل الدخول)',es:'Conectar TikTok
 var N={ar:'دخل Client key و Client secret أولاً ثم اضغط',es:'Introduce primero Client key y Client secret',fr:'Saisissez d\'abord Client key et Client secret',en:'Enter Client key and Client secret first'};
 function ga(){try{return JSON.parse(localStorage.getItem('acc')||'{}')}catch(e){return{}}}
 function lg(){return document.documentElement.lang}
+var SC='',CFG=fetch('/api/tiktok/config').then(function(r){return r.json()}).then(function(j){SC=j.client_key||'';addBtn()}).catch(function(){});
 function connect(card){
  var a=ga(),t=a.tiktok||{};
  card.querySelectorAll('input[data-p="tiktok"]').forEach(function(i){var v=i.value.trim();if(v)t[i.dataset.f]=v});
+ if(SC)t.client_key=SC;
  a.tiktok=t;try{localStorage.setItem('acc',JSON.stringify(a))}catch(e){}
- if(!t.client_key||!t.client_secret){alert(N[lg()]||N.en);return}
+ if(!SC&&(!t.client_key||!t.client_secret)){alert(N[lg()]||N.en);return}
  var st=Math.random().toString(36).slice(2)+Date.now().toString(36);
  try{localStorage.setItem('tts',st)}catch(e){}
  location.href='https://www.tiktok.com/v2/auth/authorize/?client_key='+encodeURIComponent(t.client_key)+'&scope='+encodeURIComponent('user.info.basic,video.upload')+'&response_type=code&redirect_uri='+encodeURIComponent(location.origin+'/tiktok/callback')+'&state='+st}
 function addBtn(){var c=document.querySelector('#accs .acc.tiktok');if(!c)return;
+ if(SC){var dd=c.querySelector('details');if(dd)dd.style.display='none'}
  var a=c.querySelector('.ttlogin');var txt=L[lg()]||L.en;
  if(a){if(a.textContent!==txt)a.textContent=txt;return}
  a=document.createElement('button');a.type='button';a.className='btn full ttlogin';a.style.marginTop='12px';a.textContent=txt;
@@ -44,9 +47,9 @@ for(var k in W){if(T[k]){T[k].wa_share=W[k][0];T[k].wa_note=W[k][1]}}
 var sty=document.createElement('style');sty.textContent='.pl.whatsapp_business,.pl.youtube,.pl.threads{display:none!important}';document.head.appendChild(sty);
 applyLang()}catch(e){}
 var of=window.fetch;
-async function ttRefresh(){try{var a=ga(),t=a.tiktok||{};
- if(!(t.refresh_token&&t.client_key&&t.client_secret&&t.expires_at&&t.expires_at-Date.now()<3600000))return;
- var r=await of('/api/tiktok/refresh',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({client_key:t.client_key,client_secret:t.client_secret,refresh_token:t.refresh_token})});
+async function ttRefresh(){try{await CFG;var a=ga(),t=a.tiktok||{};
+ if(!(t.refresh_token&&(SC||(t.client_key&&t.client_secret))&&t.expires_at&&t.expires_at-Date.now()<3600000))return;
+ var r=await of('/api/tiktok/refresh',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({client_key:t.client_key||SC,client_secret:t.client_secret||'',refresh_token:t.refresh_token})});
  var j=await r.json();
  if(j.access_token){t.access_token=j.access_token;t.refresh_token=j.refresh_token||t.refresh_token;t.expires_at=Date.now()+(j.expires_in||86400)*1000;a.tiktok=t;localStorage.setItem('acc',JSON.stringify(a))}}catch(e){}}
 ttRefresh();
