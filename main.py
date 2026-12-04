@@ -478,3 +478,9 @@ def tiktok_creator():
     if e.get("code") not in ("ok", "", None):
         return jsonify(error=e.get("message") or e.get("code"), code=e.get("code"))
     return jsonify(j.get("data") or {})
+
+
+# ---- TikTok URL-prefix verification file
+@app.get("/tiktokznrstVcNbynJhqX7fEh6zO9lb3CFwTjd.txt")
+def tiktok_verify():
+    return Response("tiktok-developers-site-verification=znrstVcNbynJhqX7fEh6zO9lb3CFwTjd", mimetype="text/plain")
