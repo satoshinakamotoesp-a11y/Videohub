@@ -225,6 +225,9 @@ def pub_tiktok_direct(path, caption, cfg, job_id):
         privacy = "SELF_ONLY"
         r = init(privacy)
         e = _tt_err(r)
+    if e.get("code") == "unaudited_client_can_only_post_to_private_accounts":
+        # App not audited and the account is public: send it to the TikTok inbox as a draft instead
+        return core.pub_tiktok(path, caption, cfg, job_id)
     if not r.ok or e.get("code") not in ("ok", "", None):
         raise RuntimeError("TikTok: " + (e.get("message") or e.get("code") or r.text[:200]))
     data = r.json().get("data") or {}
@@ -253,3 +256,120 @@ try:
     core.PUBLISHERS["tiktok"] = pub_tiktok_direct
 except Exception:
     pass
+
+
+# ---- Instagram: tokens that don't expire (auto-refresh + Facebook page fallback) and Reels in feed
+_FBG = "https://graph.facebook.com/v21.0"
+
+
+def _ig_expired(msg):
+    m = str(msg).lower()
+    return any(w in m for w in ("session has expired", "error validating access token", "invalid oauth", "expired"))
+
+
+def _ig_publish(g, uid, tok, base, caption, job_id):
+    r = requests.post(f"{g}/{uid}/media", data={"media_type": "REELS", "share_to_feed": "true",
+                      "video_url": f"{base}/api/file/{job_id}?inline=1", "caption": caption, "access_token": tok}, timeout=60)
+    if not r.ok:
+        raise RuntimeError(((r.json() or {}).get("error") or {}).get("message", r.text[:200]))
+    cid = r.json()["id"]
+    for _ in range(90):
+        s = requests.get(f"{g}/{cid}", params={"fields": "status_code", "access_token": tok}, timeout=30).json()
+        if s.get("status_code") == "FINISHED":
+            break
+        if s.get("status_code") == "ERROR":
+            raise RuntimeError("Instagram rejected the video")
+        time.sleep(5)
+    r = requests.post(f"{g}/{uid}/media_publish", data={"creation_id": cid, "access_token": tok}, timeout=60)
+    if not r.ok:
+        raise RuntimeError(((r.json() or {}).get("error") or {}).get("message", r.text[:200]))
+    return "ok"
+
+
+def _ig_via_page(cfg):
+    pt, pid = cfg.get("_fb_page_token"), cfg.get("_fb_page_id")
+    if not (pt and pid):
+        return None, None
+    r = requests.get(f"{_FBG}/{pid}", params={"fields": "instagram_business_account", "access_token": pt}, timeout=20).json()
+    return ((r.get("instagram_business_account") or {}).get("id")), pt
+
+
+def pub_instagram2(path, caption, cfg, job_id):
+    base = _base(cfg)
+    if not base:
+        raise RuntimeError("Instagram needs the public app URL (public_base_url)")
+    tok, uid, first_err = cfg.get("access_token"), cfg.get("ig_user_id"), None
+    if tok and uid and uid != "auto":
+        try:
+            return _ig_publish(_ig_host(tok), uid, tok, base, caption, job_id)
+        except Exception as e:  # noqa: BLE001
+            if not _ig_expired(e):
+                raise
+            first_err = e
+    iid, pt = _ig_via_page(cfg)
+    if iid:
+        return _ig_publish(_FBG, iid, pt, base, caption, job_id)
+    raise first_err or RuntimeError("Instagram: account not linked to the Facebook page")
+
+
+_orig_run_publish = core.run_publish
+
+
+def _run_publish(pub_id, path, caption, job_id, platforms, acc):
+    try:
+        fb, ig = acc.get("facebook") or {}, dict(acc.get("instagram") or {})
+        if fb.get("page_token") and fb.get("page_id"):
+            ig["_fb_page_token"], ig["_fb_page_id"] = fb["page_token"], fb["page_id"]
+            if not (ig.get("access_token") and ig.get("ig_user_id")):
+                ig.setdefault("access_token", fb["page_token"])
+                ig["ig_user_id"] = ig.get("ig_user_id") or "auto"
+            acc = dict(acc, instagram=ig)
+    except Exception:
+        pass
+    return _orig_run_publish(pub_id, path, caption, job_id, platforms, acc)
+
+
+core.run_publish = _run_publish
+core.PUBLISHERS["instagram"] = pub_instagram2
+
+
+@app.post("/api/ig/refresh")
+def ig_refresh():
+    tok = ((request.get_json(silent=True) or {}).get("access_token") or "").strip()
+    if not tok:
+        return jsonify(error="missing"), 400
+    try:
+        if tok.startswith("IG"):
+            j = requests.get("https://graph.instagram.com/refresh_access_token",
+                             params={"grant_type": "ig_refresh_token", "access_token": tok}, timeout=20).json()
+        else:
+            aid, sec = os.environ.get("FB_APP_ID", "").strip(), os.environ.get("FB_APP_SECRET", "").strip()
+            if not (aid and sec):
+                return jsonify(error="no_app_keys")
+            j = requests.get(f"{_FBG}/oauth/access_token", params={"grant_type": "fb_exchange_token", "client_id": aid,
+                             "client_secret": sec, "fb_exchange_token": tok}, timeout=20).json()
+    except Exception as e:  # noqa: BLE001
+        return jsonify(error=str(e)), 502
+    return jsonify(access_token=j.get("access_token"), expires_in=j.get("expires_in"),
+                   error=(j.get("error") or {}).get("message") if isinstance(j.get("error"), dict) else j.get("error"))
+
+
+# ---- Trends: today's Google search trends -> hashtags
+_TRENDS = {}
+
+
+@app.get("/api/trends")
+def api_trends():
+    import re, html
+    geo = (request.args.get("geo") or "MA").upper()[:2]
+    c = _TRENDS.get(geo)
+    if c and time.time() - c[0] < 1800:
+        return jsonify(geo=geo, trends=c[1])
+    try:
+        x = requests.get("https://trends.google.com/trending/rss", params={"geo": geo}, timeout=20,
+                         headers={"User-Agent": "Mozilla/5.0"}).text
+        items = [html.unescape(t).strip() for t in re.findall(r"<item>\s*<title>(.*?)</title>", x, re.S)]
+    except Exception as e:  # noqa: BLE001
+        return jsonify(error=str(e), trends=[]), 502
+    _TRENDS[geo] = (time.time(), items[:20])
+    return jsonify(geo=geo, trends=items[:20])
