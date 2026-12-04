@@ -123,3 +123,20 @@ function add(){var cap=document.getElementById('cap');if(!cap)return;var w=docum
  row.appendChild(b);row.appendChild(g);w.appendChild(row);w.appendChild(box);cap.after(w)}
 add();new MutationObserver(add).observe(document.body,{childList:true,subtree:true});
 })();
+/* ---- One-click Facebook + Instagram login; no manual keys or backup codes ---- */
+(function(){
+var L={ar:'ربط Facebook و Instagram (تسجيل الدخول)',es:'Conectar Facebook e Instagram',fr:'Connecter Facebook et Instagram',en:'Connect Facebook & Instagram'};
+var OK={ar:'تربط Facebook و Instagram ✔',es:'Facebook e Instagram conectados ✔',fr:'Facebook et Instagram connectés ✔',en:'Facebook & Instagram connected ✔'};
+function lg(){return document.documentElement.lang||'en'}
+var C=null;fetch('/api/fb/config').then(function(r){return r.json()}).then(function(j){C=j;add()}).catch(function(){});
+var st=document.createElement('style');st.textContent='.fbon #bk{display:none!important}'+
+ '.fbon #accs .acc.facebook details,.fbon #accs .acc.instagram details{display:none!important}';document.head.appendChild(st);
+function go(){location.href='https://www.facebook.com/v21.0/dialog/oauth?client_id='+C.app_id+'&redirect_uri='+encodeURIComponent(location.origin+'/fb/callback')+(C.config_id?'&config_id='+C.config_id:'&scope='+encodeURIComponent(C.scopes))+'&response_type=code&override_default_response_type=true'}
+function add(){if(!C||!C.ready)return;document.body.classList.add('fbon');
+ var t=document.querySelector('#t-acc .card');if(!t)return;var b=document.getElementById('fblogin');var txt=L[lg()]||L.en;
+ if(b){if(b.textContent!==txt)b.textContent=txt;return}
+ b=document.createElement('button');b.id='fblogin';b.type='button';b.className='btn full';b.style.cssText='margin:0 0 14px;background:#1877f2;color:#fff';
+ b.textContent=txt;b.onclick=go;t.after(b)}
+new MutationObserver(add).observe(document.body,{childList:true,subtree:true});
+try{if(/[?&]fb=ok/.test(location.search)){history.replaceState(null,'','/');setTimeout(function(){var d=document.createElement('div');d.className='toast';d.textContent=OK[lg()]||OK.en;document.body.appendChild(d);setTimeout(function(){d.remove()},3500)},500)}}catch(e){}
+})();
