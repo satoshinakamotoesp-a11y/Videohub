@@ -19,6 +19,22 @@ t.access_token=j.access_token;t.refresh_token=j.refresh_token||'';t.expires_at=D
 localStorage.setItem('acc',JSON.stringify(a));location.replace('/')}catch(e){m.textContent='Error: '+e}})()</script></body>"""
 
 
+def _srv():
+    k = os.environ.get("TIKTOK_CLIENT_KEY", "").strip()
+    s = os.environ.get("TIKTOK_CLIENT_SECRET", "").strip()
+    return (k, s) if k and s else ("", "")
+
+
+def _keys(b):
+    k, s = _srv()
+    return (k, s) if k else (b.get("client_key", ""), b.get("client_secret", ""))
+
+
+@tt.route("/api/tiktok/config")
+def tiktok_config():
+    return jsonify(client_key=_srv()[0])
+
+
 @tt.route("/tiktok/callback")
 def tiktok_callback():
     return Response(CALLBACK, mimetype="text/html")
@@ -36,18 +52,20 @@ def _post(data):
 @tt.route("/api/tiktok/exchange", methods=["POST"])
 def tiktok_exchange():
     b = request.get_json(silent=True) or {}
-    if not (b.get("client_key") and b.get("client_secret") and b.get("code")):
+    k, sec = _keys(b)
+    if not (k and sec and b.get("code")):
         return jsonify(error="missing client_key/client_secret/code"), 400
-    return _post({"client_key": b["client_key"], "client_secret": b["client_secret"], "code": b["code"],
+    return _post({"client_key": k, "client_secret": sec, "code": b["code"],
                   "grant_type": "authorization_code", "redirect_uri": b.get("redirect_uri", "")})
 
 
 @tt.route("/api/tiktok/refresh", methods=["POST"])
 def tiktok_refresh():
     b = request.get_json(silent=True) or {}
-    if not (b.get("client_key") and b.get("client_secret") and b.get("refresh_token")):
+    k, sec = _keys(b)
+    if not (k and sec and b.get("refresh_token")):
         return jsonify(error="missing"), 400
-    return _post({"client_key": b["client_key"], "client_secret": b["client_secret"],
+    return _post({"client_key": k, "client_secret": sec,
                   "grant_type": "refresh_token", "refresh_token": b["refresh_token"]})
 
 
@@ -124,7 +142,7 @@ def _inject(resp):
             for k in ("whatsapp_business", "youtube", "threads"):
                 j.pop(k, None)
             if "tiktok" in j:
-                j["tiktok"]["fields"] = ["client_key", "client_secret"]
+                j["tiktok"]["fields"] = [] if _srv()[0] else ["client_key", "client_secret"]
                 resp.set_data(json.dumps(j))
     except Exception:
         pass
