@@ -83,3 +83,43 @@ window.fetch=async function(u,o){
  }}catch(e){}
  return of.call(this,u,o)};
 })();
+/* ---- Instagram: keep the token alive (refresh every 24h) ---- */
+(function(){var of2=window.fetch;
+function ga(){try{return JSON.parse(localStorage.getItem('acc')||'{}')}catch(e){return{}}}
+async function igRefresh(){try{var a=ga(),i=a.instagram||{};if(!i.access_token)return;
+ if(i.ig_ref&&Date.now()-i.ig_ref<86400000)return;
+ var r=await of2('/api/ig/refresh',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({access_token:i.access_token})});
+ var j=await r.json();a=ga();i=a.instagram||{};
+ if(j.access_token){i.access_token=j.access_token}
+ i.ig_ref=Date.now();a.instagram=i;localStorage.setItem('acc',JSON.stringify(a))}catch(e){}}
+igRefresh();
+window.fetch=async function(u,o){
+ try{if(u==='/api/publish'&&o&&o.body){await igRefresh();var b=JSON.parse(o.body);b.accounts=ga();o=Object.assign({},o,{body:JSON.stringify(b)})}}catch(e){}
+ return of2.call(this,u,o)};
+})();
+/* ---- Trends: add trending hashtags to the caption ---- */
+(function(){
+var TX={ar:['🔥 ترندات اليوم','كنجيب…','ما لقيتش ترندات'],es:['🔥 Tendencias de hoy','Cargando…','Sin tendencias'],fr:['🔥 Tendances du jour','Chargement…','Aucune tendance'],en:['🔥 Today\'s trends','Loading…','No trends']};
+var GEO={ar:'MA',es:'ES',fr:'FR',en:'US'};
+function lg(){return document.documentElement.lang||'en'}function tx(i){return (TX[lg()]||TX.en)[i]}
+function tag(s){return '#'+String(s).replace(/[^\p{L}\p{N}_]+/gu,'')}
+function add(){var cap=document.getElementById('cap');if(!cap)return;var w=document.getElementById('trw');
+ if(w){var b0=w.querySelector('button');if(b0&&!w.dataset.busy&&b0.textContent!==tx(0))b0.textContent=tx(0);return}
+ w=document.createElement('div');w.id='trw';w.style.cssText='margin:8px 0 12px';
+ var row=document.createElement('div');row.style.cssText='display:flex;gap:6px;align-items:center';
+ var b=document.createElement('button');b.type='button';b.className='btn ghost';b.style.flex='1';b.textContent=tx(0);
+ var g=document.createElement('select');g.style.cssText='border-radius:12px;padding:10px;border:1px solid #d6dbe8;background:#fff';
+ ['MA','ES','FR','US','DZ','SA','EG','GB'].forEach(function(c){var op=document.createElement('option');op.value=op.textContent=c;g.appendChild(op)});
+ g.value=GEO[lg()]||'MA';
+ var box=document.createElement('div');box.style.cssText='display:flex;flex-wrap:wrap;gap:6px;margin-top:8px';
+ b.onclick=async function(){w.dataset.busy=1;b.textContent=tx(1);box.innerHTML='';
+  try{var j=await (await fetch('/api/trends?geo='+g.value)).json();var L=(j.trends||[]);
+   if(!L.length){box.textContent=tx(2)}
+   L.forEach(function(s){var c=document.createElement('button');c.type='button';c.textContent=tag(s);
+    c.style.cssText='border:1px solid #f59e0b;background:#fff7ed;color:#9a3412;border-radius:999px;padding:6px 10px;font-size:14px';
+    c.onclick=function(){var h=tag(s);if(cap.value.indexOf(h)<0){cap.value=(cap.value.trim()+' '+h).trim();cap.dispatchEvent(new Event('input'))}c.style.opacity='.4'};
+    box.appendChild(c)})}catch(e){box.textContent=tx(2)}
+  delete w.dataset.busy;b.textContent=tx(0)};
+ row.appendChild(b);row.appendChild(g);w.appendChild(row);w.appendChild(box);cap.after(w)}
+add();new MutationObserver(add).observe(document.body,{childList:true,subtree:true});
+})();
