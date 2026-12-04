@@ -194,6 +194,30 @@ def _tt_err(r):
         return {"code": "", "message": r.text[:200]}
 
 
+def _tt_inbox(path, cfg):
+    H = {"Authorization": f"Bearer {cfg['access_token']}", "Content-Type": "application/json; charset=UTF-8"}
+    size = os.path.getsize(path)
+    chunk, total = (size, 1) if size <= 64 * 1024 * 1024 else (32 * 1024 * 1024, size // (32 * 1024 * 1024))
+    r = requests.post(_TT + "inbox/video/init/", headers=H, timeout=60, json={"source_info": {
+        "source": "FILE_UPLOAD", "video_size": size, "chunk_size": chunk, "total_chunk_count": total}})
+    e = _tt_err(r)
+    if not r.ok or e.get("code") not in ("ok", "", None):
+        c = e.get("code") or ""
+        if c == "spam_risk_too_many_pending_share":
+            raise RuntimeError("TikTok: too many drafts waiting. Open TikTok > Inbox, post or delete the old drafts, then retry")
+        raise RuntimeError("TikTok (" + c + "): " + (e.get("message") or r.text[:200]))
+    data = r.json().get("data") or {}
+    with open(path, "rb") as fh:
+        for i in range(total):
+            start = i * chunk
+            end = size - 1 if i == total - 1 else start + chunk - 1
+            fh.seek(start)
+            buf = fh.read(end - start + 1)
+            requests.put(data["upload_url"], data=buf, timeout=900, headers={"Content-Type": "video/mp4",
+                         "Content-Length": str(len(buf)), "Content-Range": f"bytes {start}-{end}/{size}"}).raise_for_status()
+    return "tiktok_draft"
+
+
 def pub_tiktok_direct(path, caption, cfg, job_id):
     tok = cfg["access_token"]
     H = {"Authorization": f"Bearer {tok}", "Content-Type": "application/json; charset=UTF-8"}
@@ -201,7 +225,7 @@ def pub_tiktok_direct(path, caption, cfg, job_id):
     e = _tt_err(r)
     if not r.ok or e.get("code") not in ("ok", "", None):
         if e.get("code") in ("scope_not_authorized", "scope_permission_missed"):
-            return core.pub_tiktok(path, caption, cfg, job_id)
+            return _tt_inbox(path, cfg)
         raise RuntimeError("TikTok: " + (e.get("message") or e.get("code") or r.text[:200]))
     opts = ((r.json().get("data") or {}).get("privacy_level_options")) or ["SELF_ONLY"]
     size = os.path.getsize(path)
@@ -227,7 +251,7 @@ def pub_tiktok_direct(path, caption, cfg, job_id):
         e = _tt_err(r)
     if e.get("code") == "unaudited_client_can_only_post_to_private_accounts":
         # App not audited and the account is public: send it to the TikTok inbox as a draft instead
-        return core.pub_tiktok(path, caption, cfg, job_id)
+        return _tt_inbox(path, cfg)
     if not r.ok or e.get("code") not in ("ok", "", None):
         raise RuntimeError("TikTok: " + (e.get("message") or e.get("code") or r.text[:200]))
     data = r.json().get("data") or {}
@@ -309,7 +333,8 @@ def pub_instagram2(path, caption, cfg, job_id):
     iid, pt = _ig_via_page(cfg)
     if iid:
         return _ig_publish(_FBG, iid, pt, base, caption, job_id)
-    raise first_err or RuntimeError("Instagram: account not linked to the Facebook page")
+    raise RuntimeError("Instagram: press 'Conectar Facebook e Instagram' in Cuentas (old token expired)") if first_err \
+        else RuntimeError("Instagram: press 'Conectar Facebook e Instagram' in Cuentas")
 
 
 _orig_run_publish = core.run_publish
